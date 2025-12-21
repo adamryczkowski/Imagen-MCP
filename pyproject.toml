@@ -1,0 +1,45 @@
+[build-system]
+requires = ["poetry-core>=2.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[project]
+name = "Imagen_MCP"
+version = "0.1.0"
+description = "Adam's image generation MCP Server"
+readme = "README.md"
+requires-python = ">= 3.14.2"
+authors = [{ name = "Adam Ryczkowski" }]
+keywords = ["cookiecutter", "template", "python"]
+
+[project.urls]
+Homepage = "https://example.com"
+
+[tool.poetry]
+packages = [{ include = "Imagen_MCP" }]
+
+[tool.poetry.group.dev.dependencies]
+pre-commit = "^4.0.1"
+pyright = "^1.1.405"
+
+[tool.poetry.group.test.dependencies]
+pytest = "^8.3.0"
+coverage = "^7.6.0"
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+
+# Configure pytest discovery so test-mock.py (hyphen) is collected.
+# Keep tests/pytest.ini file empty per requirements; configuration lives here.
+[tool.pytest.ini_options]
+python_files = ["test-*.py", "test_*.py", "*_test.py"]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["Imagen_MCP"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+fail_under = 0

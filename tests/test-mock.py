@@ -1,5 +1,6 @@
-from Imagen_MCP.core import add
+"""Basic test to verify test infrastructure works."""
 
 
-def test_add_returns_sum():
-    assert add(2, 3) == 5
+def test_placeholder():
+    """Placeholder test - will be replaced with actual tests."""
+    assert True

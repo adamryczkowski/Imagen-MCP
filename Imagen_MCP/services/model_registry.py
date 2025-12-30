@@ -1,5 +1,7 @@
 """Model registry for image generation models."""
 
+import threading
+
 from pydantic import BaseModel, Field
 
 
@@ -402,17 +404,25 @@ class ModelRegistry:
         }
 
 
-# Global registry instance
+# Global registry instance with thread-safe initialization
 _registry: ModelRegistry | None = None
+_registry_lock = threading.Lock()
 
 
 def get_model_registry() -> ModelRegistry:
     """Get the global model registry instance.
+
+    This function is thread-safe and uses double-checked locking
+    to ensure only one instance is created even in multi-threaded
+    environments.
 
     Returns:
         The global ModelRegistry instance.
     """
     global _registry
     if _registry is None:
-        _registry = ModelRegistry()
+        with _registry_lock:
+            # Double-check after acquiring lock
+            if _registry is None:
+                _registry = ModelRegistry()
     return _registry

@@ -1,6 +1,7 @@
 """Session manager for batch image generation."""
 
 import asyncio
+import threading
 import uuid
 from datetime import datetime, timedelta
 from typing import cast
@@ -302,17 +303,25 @@ class SessionManager:
         return sum(1 for s in self._sessions.values() if not s.is_complete)
 
 
-# Global session manager instance
+# Global session manager instance with thread-safe initialization
 _session_manager: SessionManager | None = None
+_session_manager_lock = threading.Lock()
 
 
 def get_session_manager() -> SessionManager:
     """Get the global session manager instance.
+
+    This function is thread-safe and uses double-checked locking
+    to ensure only one instance is created even in multi-threaded
+    environments.
 
     Returns:
         The global SessionManager instance.
     """
     global _session_manager
     if _session_manager is None:
-        _session_manager = SessionManager()
+        with _session_manager_lock:
+            # Double-check after acquiring lock
+            if _session_manager is None:
+                _session_manager = SessionManager()
     return _session_manager

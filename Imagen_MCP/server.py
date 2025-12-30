@@ -1,13 +1,16 @@
 """FastMCP server definition for Imagen MCP."""
 
 import json
+
 from fastmcp import FastMCP
 
-from Imagen_MCP.tools.generate_image import generate_image as _generate_image
-from Imagen_MCP.tools.batch_generate import (
-    start_image_batch as _start_image_batch,
-    get_next_image as _get_next_image,
-    get_batch_status as _get_batch_status,
+from Imagen_MCP.constants import (
+    DEFAULT_MODEL,
+    DEFAULT_SIZE,
+    DEFAULT_QUALITY,
+    DEFAULT_STYLE,
+    DEFAULT_BATCH_COUNT,
+    DEFAULT_GENERATION_TIMEOUT,
 )
 from Imagen_MCP.resources.models import (
     get_model_catalog,
@@ -15,6 +18,12 @@ from Imagen_MCP.resources.models import (
     list_model_ids,
 )
 from Imagen_MCP.services.model_registry import get_model_registry
+from Imagen_MCP.tools.batch_generate import (
+    get_batch_status as _get_batch_status,
+    get_next_image as _get_next_image,
+    start_image_batch as _start_image_batch,
+)
+from Imagen_MCP.tools.generate_image import generate_image as _generate_image
 
 # Create the MCP server instance
 mcp = FastMCP("Imagen MCP Server")
@@ -28,10 +37,10 @@ mcp = FastMCP("Imagen MCP Server")
 @mcp.tool()
 async def generate_image(
     prompt: str,
-    model: str = "imagen-4",
-    size: str = "1024x1024",
-    quality: str = "standard",
-    style: str = "vivid",
+    model: str = DEFAULT_MODEL,
+    size: str = DEFAULT_SIZE,
+    quality: str = DEFAULT_QUALITY,
+    style: str = DEFAULT_STYLE,
 ) -> dict:
     """Generate a single image from a text prompt.
 
@@ -58,11 +67,11 @@ async def generate_image(
 @mcp.tool()
 async def start_image_batch(
     prompt: str,
-    count: int = 4,
-    model: str = "imagen-4",
-    size: str = "1024x1024",
-    quality: str = "standard",
-    style: str = "vivid",
+    count: int = DEFAULT_BATCH_COUNT,
+    model: str = DEFAULT_MODEL,
+    size: str = DEFAULT_SIZE,
+    quality: str = DEFAULT_QUALITY,
+    style: str = DEFAULT_STYLE,
 ) -> dict:
     """Start generating multiple images and return the first one.
 
@@ -95,7 +104,7 @@ async def start_image_batch(
 @mcp.tool()
 async def get_next_image(
     session_id: str,
-    timeout: float = 60.0,
+    timeout: float = DEFAULT_GENERATION_TIMEOUT,
 ) -> dict:
     """Get the next available image from a batch generation session.
 
@@ -172,7 +181,7 @@ def list_models() -> dict:
     return {
         "models": models,
         "total_count": len(models),
-        "default_model": "imagen-4",
+        "default_model": DEFAULT_MODEL,
         "usage_hint": "Use the 'model' parameter in generate_image or start_image_batch to specify which model to use.",
     }
 

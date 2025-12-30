@@ -1,22 +1,21 @@
 """Simple image generation tool."""
 
-import base64
-import tempfile
-import uuid
-from pathlib import Path
-from typing import cast
-
 from pydantic import BaseModel, Field
 
-from Imagen_MCP.services.nexos_client import NexosClient
-from Imagen_MCP.services.model_registry import get_model_registry
-from Imagen_MCP.models.generation import (
-    GenerateImageRequest,
-    ImageSize,
-    ImageQuality,
-    ImageStyle,
+from Imagen_MCP.constants import (
+    DEFAULT_MODEL,
+    DEFAULT_SIZE,
+    DEFAULT_QUALITY,
+    DEFAULT_STYLE,
 )
 from Imagen_MCP.exceptions import InvalidRequestError
+from Imagen_MCP.models.generation import (
+    GenerateImageRequest,
+    validate_image_params,
+)
+from Imagen_MCP.services.model_registry import get_model_registry
+from Imagen_MCP.services.nexos_client import NexosClient
+from Imagen_MCP.utils import generate_temp_path, save_image_to_file
 
 
 class GenerateImageInput(BaseModel):
@@ -28,19 +27,19 @@ class GenerateImageInput(BaseModel):
         description="File path where the image will be saved. If not provided, a temporary file will be created.",
     )
     model: str = Field(
-        default="imagen-4",
+        default=DEFAULT_MODEL,
         description="Model to use for generation (imagen-4, imagen-4-fast, imagen-4-ultra, flux-1.1-pro, gpt-image-1)",
     )
     size: str = Field(
-        default="1024x1024",
+        default=DEFAULT_SIZE,
         description="Image size (256x256, 512x512, 1024x1024, 1792x1024, 1024x1792)",
     )
     quality: str = Field(
-        default="standard",
+        default=DEFAULT_QUALITY,
         description="Image quality (standard, hd)",
     )
     style: str = Field(
-        default="vivid",
+        default=DEFAULT_STYLE,
         description="Image style (vivid, natural)",
     )
 
@@ -64,45 +63,13 @@ class GenerateImageOutput(BaseModel):
     )
 
 
-def _generate_temp_path() -> str:
-    """Generate a temporary file path for an image.
-
-    Returns:
-        Path to a temporary file with .png extension.
-    """
-    temp_dir = Path(tempfile.gettempdir()) / "imagen_mcp"
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    return str(temp_dir / f"image_{uuid.uuid4().hex[:8]}.png")
-
-
-def _save_image_to_file(b64_data: str, output_path: str) -> tuple[str, int]:
-    """Save base64-encoded image data to a file.
-
-    Args:
-        b64_data: Base64-encoded image data.
-        output_path: Path where the image will be saved.
-
-    Returns:
-        Tuple of (absolute_path, file_size_bytes).
-    """
-    path = Path(output_path)
-    # Create parent directories if they don't exist
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Decode and save
-    image_bytes = base64.b64decode(b64_data)
-    path.write_bytes(image_bytes)
-
-    return str(path.absolute()), len(image_bytes)
-
-
 async def generate_image(
     prompt: str,
     output_path: str | None = None,
-    model: str = "imagen-4",
-    size: str = "1024x1024",
-    quality: str = "standard",
-    style: str = "vivid",
+    model: str = DEFAULT_MODEL,
+    size: str = DEFAULT_SIZE,
+    quality: str = DEFAULT_QUALITY,
+    style: str = DEFAULT_STYLE,
     client: NexosClient | None = None,
 ) -> GenerateImageOutput:
     """Generate a single image from a text prompt.
@@ -122,7 +89,7 @@ async def generate_image(
     """
     # Generate temp path if not provided
     if output_path is None:
-        output_path = _generate_temp_path()
+        output_path = generate_temp_path()
 
     # Validate model
     registry = get_model_registry()
@@ -168,15 +135,20 @@ async def generate_image(
         )
 
     try:
-        # Create request - cast strings to literal types
+        # Validate and convert parameters to proper types
+        validated_size, validated_quality, validated_style = validate_image_params(
+            size, quality, style
+        )
+
+        # Create request with validated parameters
         # Use the API model ID for the actual API request
         request = GenerateImageRequest(
             prompt=prompt,
             model=api_model_id,
             n=1,
-            size=cast(ImageSize, size),
-            quality=cast(ImageQuality, quality),
-            style=cast(ImageStyle, style),
+            size=validated_size,
+            quality=validated_quality,
+            style=validated_style,
         )
 
         # Generate image
@@ -188,7 +160,7 @@ async def generate_image(
             # Save image to file
             if image.b64_json:
                 try:
-                    file_path, file_size = _save_image_to_file(
+                    file_path, file_size = save_image_to_file(
                         image.b64_json, output_path
                     )
                     return GenerateImageOutput(

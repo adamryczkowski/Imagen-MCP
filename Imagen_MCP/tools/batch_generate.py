@@ -1,60 +1,25 @@
 """Batch image generation tools."""
 
-import base64
-import tempfile
-import uuid
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from Imagen_MCP.services.session_manager import get_session_manager, SessionManager
-from Imagen_MCP.services.model_registry import get_model_registry
+from Imagen_MCP.constants import (
+    DEFAULT_MODEL,
+    DEFAULT_SIZE,
+    DEFAULT_QUALITY,
+    DEFAULT_STYLE,
+    DEFAULT_BATCH_COUNT,
+    MIN_BATCH_COUNT,
+    MAX_BATCH_COUNT,
+    DEFAULT_GENERATION_TIMEOUT,
+    MIN_TIMEOUT,
+    MAX_TIMEOUT,
+)
 from Imagen_MCP.exceptions import SessionNotFoundError, SessionExpiredError
-
-
-def _generate_temp_dir() -> str:
-    """Generate a temporary directory for batch images.
-
-    Returns:
-        Path to a temporary directory.
-    """
-    temp_dir = (
-        Path(tempfile.gettempdir()) / "imagen_mcp" / f"batch_{uuid.uuid4().hex[:8]}"
-    )
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    return str(temp_dir)
-
-
-def _generate_temp_path() -> str:
-    """Generate a temporary file path for an image.
-
-    Returns:
-        Path to a temporary file with .png extension.
-    """
-    temp_dir = Path(tempfile.gettempdir()) / "imagen_mcp"
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    return str(temp_dir / f"image_{uuid.uuid4().hex[:8]}.png")
-
-
-def _save_image_to_file(b64_data: str, output_path: str) -> tuple[str, int]:
-    """Save base64-encoded image data to a file.
-
-    Args:
-        b64_data: Base64-encoded image data.
-        output_path: Path where the image will be saved.
-
-    Returns:
-        Tuple of (absolute_path, file_size_bytes).
-    """
-    path = Path(output_path)
-    # Create parent directories if they don't exist
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Decode and save
-    image_bytes = base64.b64decode(b64_data)
-    path.write_bytes(image_bytes)
-
-    return str(path.absolute()), len(image_bytes)
+from Imagen_MCP.services.model_registry import get_model_registry
+from Imagen_MCP.services.session_manager import SessionManager, get_session_manager
+from Imagen_MCP.utils import generate_temp_dir, generate_temp_path, save_image_to_file
 
 
 class StartBatchInput(BaseModel):
@@ -66,25 +31,25 @@ class StartBatchInput(BaseModel):
         description="Directory where images will be saved. If not provided, a temporary directory will be created.",
     )
     count: int = Field(
-        default=4,
-        ge=2,
-        le=10,
+        default=DEFAULT_BATCH_COUNT,
+        ge=MIN_BATCH_COUNT,
+        le=MAX_BATCH_COUNT,
         description="Number of images to generate (2-10)",
     )
     model: str = Field(
-        default="imagen-4",
+        default=DEFAULT_MODEL,
         description="Model to use for generation",
     )
     size: str = Field(
-        default="1024x1024",
+        default=DEFAULT_SIZE,
         description="Image size",
     )
     quality: str = Field(
-        default="standard",
+        default=DEFAULT_QUALITY,
         description="Image quality (standard, hd)",
     )
     style: str = Field(
-        default="vivid",
+        default=DEFAULT_STYLE,
         description="Image style (vivid, natural)",
     )
 
@@ -119,9 +84,9 @@ class GetNextImageInput(BaseModel):
         description="File path where the image will be saved. If not provided, a temporary file will be created.",
     )
     timeout: float = Field(
-        default=60.0,
-        ge=1.0,
-        le=300.0,
+        default=DEFAULT_GENERATION_TIMEOUT,
+        ge=MIN_TIMEOUT,
+        le=MAX_TIMEOUT,
         description="Maximum time to wait for an image (seconds)",
     )
 
@@ -176,11 +141,11 @@ class GetBatchStatusOutput(BaseModel):
 async def start_image_batch(
     prompt: str,
     output_dir: str | None = None,
-    count: int = 4,
-    model: str = "imagen-4",
-    size: str = "1024x1024",
-    quality: str = "standard",
-    style: str = "vivid",
+    count: int = DEFAULT_BATCH_COUNT,
+    model: str = DEFAULT_MODEL,
+    size: str = DEFAULT_SIZE,
+    quality: str = DEFAULT_QUALITY,
+    style: str = DEFAULT_STYLE,
     session_manager: SessionManager | None = None,
 ) -> StartBatchOutput:
     """Start a batch image generation.
@@ -206,7 +171,7 @@ async def start_image_batch(
     """
     # Generate temp dir if not provided
     if output_dir is None:
-        output_dir = _generate_temp_dir()
+        output_dir = generate_temp_dir()
 
     # Validate model
     registry = get_model_registry()
@@ -283,7 +248,7 @@ async def start_image_batch(
         # Generate filename for first image
         output_path = Path(output_dir) / "image_001.png"
         try:
-            file_path, file_size = _save_image_to_file(b64_data, str(output_path))
+            file_path, file_size = save_image_to_file(b64_data, str(output_path))
         except Exception as e:
             return StartBatchOutput(
                 success=False,
@@ -317,7 +282,7 @@ async def start_image_batch(
 async def get_next_image(
     session_id: str,
     output_path: str | None = None,
-    timeout: float = 60.0,
+    timeout: float = DEFAULT_GENERATION_TIMEOUT,
     session_manager: SessionManager | None = None,
 ) -> GetNextImageOutput:
     """Get the next available image from a batch generation session.
@@ -350,7 +315,7 @@ async def get_next_image(
 
         if image is not None:
             # Generate temp path if not provided
-            actual_output_path = output_path if output_path else _generate_temp_path()
+            actual_output_path = output_path if output_path else generate_temp_path()
 
             # Save image to file
             b64_data = image.get("b64_json")
@@ -363,7 +328,7 @@ async def get_next_image(
                 )
 
             try:
-                file_path, file_size = _save_image_to_file(b64_data, actual_output_path)
+                file_path, file_size = save_image_to_file(b64_data, actual_output_path)
                 return GetNextImageOutput(
                     success=True,
                     file_path=file_path,

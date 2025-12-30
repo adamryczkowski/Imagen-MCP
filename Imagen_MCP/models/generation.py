@@ -1,6 +1,6 @@
 """Generation request/response models."""
 
-from typing import Literal
+from typing import Literal, get_args
 from pydantic import BaseModel, Field
 
 from Imagen_MCP.models.image import GeneratedImage
@@ -17,6 +17,39 @@ ImageStyle = Literal["vivid", "natural"]
 
 # Valid response format options
 ResponseFormat = Literal["url", "b64_json"]
+
+
+def validate_image_params(
+    size: str, quality: str, style: str
+) -> tuple[ImageSize, ImageQuality, ImageStyle]:
+    """Validate and convert image parameters to proper types.
+
+    Args:
+        size: Image size string.
+        quality: Image quality string.
+        style: Image style string.
+
+    Returns:
+        Tuple of validated (size, quality, style) with proper Literal types.
+
+    Raises:
+        ValueError: If any parameter is invalid.
+    """
+    valid_sizes = get_args(ImageSize)
+    valid_qualities = get_args(ImageQuality)
+    valid_styles = get_args(ImageStyle)
+
+    if size not in valid_sizes:
+        raise ValueError(f"Invalid size: {size}. Must be one of: {valid_sizes}")
+    if quality not in valid_qualities:
+        raise ValueError(
+            f"Invalid quality: {quality}. Must be one of: {valid_qualities}"
+        )
+    if style not in valid_styles:
+        raise ValueError(f"Invalid style: {style}. Must be one of: {valid_styles}")
+
+    # Type narrowing - we've validated the values, so we can safely cast
+    return size, quality, style  # type: ignore[return-value]
 
 
 class GenerateImageRequest(BaseModel):

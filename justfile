@@ -169,9 +169,147 @@ clean:
     rm -rf build/ dist/ .pytest_cache/ .coverage* htmlcov/ .ruff_cache/ .mypy_cache/
     find . -name "__pycache__" -type d -prune -exec rm -rf {} +
 
+# Recreate virtual environment with a specific Python version
+# Usage: just recreate-venv [python_version]
+# Example: just recreate-venv 3.12
+recreate-venv python_version="3.12":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "==> Installing Python {{ python_version }} via mise if needed..."
+    mise install python@{{ python_version }} || true
+    mise use python@{{ python_version }}
+    # Get the full path to the Python executable
+    PYTHON_PATH="$HOME/.local/share/mise/installs/python/{{ python_version }}.12/bin/python"
+    if [ ! -x "$PYTHON_PATH" ]; then
+      # Try to find the exact version
+      PYTHON_PATH=$(find "$HOME/.local/share/mise/installs/python" -name "python" -path "*{{ python_version }}*" -type f 2>/dev/null | head -1)
+    fi
+    if [ ! -x "$PYTHON_PATH" ]; then
+      echo "ERROR: Could not find Python {{ python_version }} executable"
+      exit 1
+    fi
+    echo "==> Using Python: $PYTHON_PATH"
+    $PYTHON_PATH --version
+    echo "==> Removing existing virtual environment..."
+    rm -rf .venv
+    rm -f poetry.lock
+    echo "==> Configuring Poetry to use Python {{ python_version }}..."
+    poetry env use "$PYTHON_PATH"
+    echo "==> Regenerating lock file..."
+    poetry lock
+    echo "==> Installing dependencies..."
+    poetry install --with dev,test
+    echo "==> Virtual environment recreated with Python {{ python_version }}"
+
 # Build wheel, install into a clean venv, and smoke-test import & version
 # Fails if any step fails. See ./scripts/test-package.sh for details.
 test-package:
     #!/usr/bin/env bash
     set -euo pipefail
     bash ./scripts/test-package.sh
+
+# =============================================================================
+# Shared HTTP Server Mode (for reduced CPU usage with multiple VS Code windows)
+# =============================================================================
+
+# Run MCP server with Streamable HTTP transport (shared mode)
+# This allows multiple VS Code windows to connect to a single server instance,
+# reducing idle CPU usage from ~10% (7 instances) to ~1.3% (1 instance).
+serve-http host="127.0.0.1" port="8082":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "Starting imagen-mcp server in shared HTTP mode..."
+    echo "Configure VS Code to connect to: http://{{ host }}:{{ port }}/mcp"
+    poetry run imagen-mcp serve --transport streamable-http --host "{{ host }}" --port "{{ port }}"
+
+# Check if MCP HTTP server is running
+mcp-status port="8082":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if curl -s --max-time 2 "http://127.0.0.1:{{ port }}/mcp" >/dev/null 2>&1; then
+      echo "MCP HTTP server is running on port {{ port }}"
+    else
+      echo "MCP HTTP server is NOT running on port {{ port }}"
+      exit 1
+    fi
+
+# Install and enable systemd user service for MCP HTTP server
+# This creates a service that starts the MCP server with HTTP transport on login.
+install-systemd-service:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    # Determine the path to imagen-mcp executable
+    MCP_PATH=""
+    if command -v imagen-mcp >/dev/null 2>&1; then
+      MCP_PATH=$(command -v imagen-mcp)
+    elif [ -x "$HOME/.local/bin/imagen-mcp" ]; then
+      MCP_PATH="$HOME/.local/bin/imagen-mcp"
+    elif [ -f "$(pwd)/.venv/bin/imagen-mcp" ]; then
+      MCP_PATH="$(pwd)/.venv/bin/imagen-mcp"
+    else
+      echo "Error: imagen-mcp not found. Install it first with: pipx install ."
+      exit 1
+    fi
+
+    WORKING_DIR="$(pwd)"
+    PORT="8082"
+
+    echo "Creating systemd user service..."
+    echo "  Working directory: $WORKING_DIR"
+    echo "  MCP path: $MCP_PATH"
+    echo "  Port: $PORT"
+
+    # Create service file from template
+    mkdir -p ~/.config/systemd/user/
+    sed -e "s|__WORKING_DIR__|$WORKING_DIR|g" \
+        -e "s|__MCP_PATH__|$MCP_PATH|g" \
+        -e "s|__PORT__|$PORT|g" \
+        scripts/imagen-mcp.service.template > ~/.config/systemd/user/imagen-mcp.service
+
+    # Reload systemd
+    systemctl --user daemon-reload
+
+    # Enable the service (starts on login)
+    systemctl --user enable imagen-mcp
+
+    # Start the service now
+    systemctl --user start imagen-mcp
+
+    echo ""
+    echo "✓ MCP systemd service installed and started!"
+    echo ""
+    echo "The server is now running at: http://127.0.0.1:$PORT/mcp"
+    echo ""
+    echo "Useful commands:"
+    echo "  systemctl --user status imagen-mcp   # Check status"
+    echo "  systemctl --user stop imagen-mcp     # Stop the server"
+    echo "  systemctl --user restart imagen-mcp  # Restart the server"
+    echo "  journalctl --user -u imagen-mcp -f   # View logs"
+    echo ""
+    echo "To use in VS Code, update your MCP configuration:"
+    echo '  "imagen": {'
+    echo '    "type": "streamable-http",'
+    echo "    \"url\": \"http://127.0.0.1:$PORT/mcp\""
+    echo '  }'
+
+# Uninstall systemd user service for MCP HTTP server
+uninstall-systemd-service:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    echo "Stopping and disabling MCP systemd service..."
+
+    # Stop the service if running
+    systemctl --user stop imagen-mcp 2>/dev/null || true
+
+    # Disable the service
+    systemctl --user disable imagen-mcp 2>/dev/null || true
+
+    # Remove the service file
+    rm -f ~/.config/systemd/user/imagen-mcp.service
+
+    # Reload systemd
+    systemctl --user daemon-reload
+
+    echo "✓ MCP systemd service uninstalled."

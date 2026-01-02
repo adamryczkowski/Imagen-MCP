@@ -11,6 +11,7 @@ from Imagen_MCP.constants import (
     DEFAULT_STYLE,
     DEFAULT_BATCH_COUNT,
     DEFAULT_GENERATION_TIMEOUT,
+    DEFAULT_BACKGROUND_MODEL,
 )
 from Imagen_MCP.resources.models import (
     get_model_catalog,
@@ -24,6 +25,10 @@ from Imagen_MCP.tools.batch_generate import (
     start_image_batch as _start_image_batch,
 )
 from Imagen_MCP.tools.generate_image import generate_image as _generate_image
+from Imagen_MCP.tools.remove_background import (
+    remove_background as _remove_background,
+    list_background_models,
+)
 
 # Create the MCP server instance
 mcp = FastMCP("Imagen MCP Server")
@@ -41,6 +46,8 @@ async def generate_image(
     size: str = DEFAULT_SIZE,
     quality: str = DEFAULT_QUALITY,
     style: str = DEFAULT_STYLE,
+    remove_background: bool = False,
+    background_model: str = DEFAULT_BACKGROUND_MODEL,
 ) -> dict:
     """Generate a single image from a text prompt.
 
@@ -50,6 +57,8 @@ async def generate_image(
         size: Image size (256x256, 512x512, 1024x1024, 1792x1024, 1024x1792).
         quality: Image quality (standard, hd).
         style: Image style (vivid, natural).
+        remove_background: Remove background from generated image, producing PNG with transparency.
+        background_model: Model for background removal (isnet-anime, isnet-general-use, birefnet-general, etc.).
 
     Returns:
         Dictionary with success status, file path, and metadata.
@@ -60,8 +69,62 @@ async def generate_image(
         size=size,
         quality=quality,
         style=style,
+        remove_background=remove_background,
+        background_model=background_model,
     )
     return result.model_dump()
+
+
+@mcp.tool()
+async def remove_background(
+    image_path: str | None = None,
+    image_b64: str | None = None,
+    output_path: str | None = None,
+    model: str = DEFAULT_BACKGROUND_MODEL,
+    alpha_matting: bool = False,
+) -> dict:
+    """Remove background from an image, producing PNG with transparency.
+
+    Removes the background from an image using AI-powered segmentation.
+    Either image_path or image_b64 must be provided.
+
+    Args:
+        image_path: Path to the input image file.
+        image_b64: Base64-encoded image data.
+        output_path: Path for the output image. If not provided, appends '_nobg' to input filename.
+        model: Model for background removal (isnet-anime, isnet-general-use, birefnet-general, etc.).
+        alpha_matting: Enable alpha matting for smoother edges (slower but better quality).
+
+    Returns:
+        Dictionary with success status, file path or base64 output, and metadata.
+    """
+    result = await _remove_background(
+        image_path=image_path,
+        image_b64=image_b64,
+        output_path=output_path,
+        model=model,
+        alpha_matting=alpha_matting,
+    )
+    return result.model_dump()
+
+
+@mcp.tool()
+def list_background_removal_models() -> dict:
+    """List all available background removal models.
+
+    Returns a list of models that can be used for background removal,
+    including their descriptions and recommended use cases.
+
+    Returns:
+        Dictionary with models list and default model information.
+    """
+    models = list_background_models()
+    return {
+        "models": models,
+        "total_count": len(models),
+        "default_model": DEFAULT_BACKGROUND_MODEL,
+        "usage_hint": "Use the 'model' or 'background_model' parameter in remove_background or generate_image to specify which model to use.",
+    }
 
 
 @mcp.tool()

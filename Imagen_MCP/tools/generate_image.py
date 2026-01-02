@@ -7,6 +7,7 @@ from Imagen_MCP.constants import (
     DEFAULT_SIZE,
     DEFAULT_QUALITY,
     DEFAULT_STYLE,
+    DEFAULT_BACKGROUND_MODEL,
 )
 from Imagen_MCP.exceptions import InvalidRequestError
 from Imagen_MCP.models.generation import (
@@ -42,6 +43,14 @@ class GenerateImageInput(BaseModel):
         default=DEFAULT_STYLE,
         description="Image style (vivid, natural)",
     )
+    remove_background: bool = Field(
+        default=False,
+        description="Remove background from generated image, producing PNG with transparency",
+    )
+    background_model: str = Field(
+        default=DEFAULT_BACKGROUND_MODEL,
+        description="Model to use for background removal (isnet-anime, isnet-general-use, birefnet-general, etc.)",
+    )
 
 
 class GenerateImageOutput(BaseModel):
@@ -58,6 +67,12 @@ class GenerateImageOutput(BaseModel):
     revised_prompt: str | None = Field(
         default=None, description="Revised prompt if the model modified it"
     )
+    background_removed: bool = Field(
+        default=False, description="Whether background was removed from the image"
+    )
+    background_model_used: str | None = Field(
+        default=None, description="Model used for background removal (if applied)"
+    )
     error: str | None = Field(
         default=None, description="Error message if generation failed"
     )
@@ -70,6 +85,8 @@ async def generate_image(
     size: str = DEFAULT_SIZE,
     quality: str = DEFAULT_QUALITY,
     style: str = DEFAULT_STYLE,
+    remove_background: bool = False,
+    background_model: str = DEFAULT_BACKGROUND_MODEL,
     client: NexosClient | None = None,
 ) -> GenerateImageOutput:
     """Generate a single image from a text prompt.
@@ -82,6 +99,8 @@ async def generate_image(
         size: Image size.
         quality: Image quality (standard or hd).
         style: Image style (vivid or natural).
+        remove_background: Whether to remove background from generated image.
+        background_model: Model to use for background removal.
         client: Optional NexosClient instance (for testing).
 
     Returns:
@@ -160,15 +179,41 @@ async def generate_image(
             # Save image to file
             if image.b64_json:
                 try:
-                    file_path, file_size = save_image_to_file(
-                        image.b64_json, output_path
-                    )
+                    # Apply background removal if requested
+                    image_b64 = image.b64_json
+                    bg_removed = False
+                    bg_model_used = None
+
+                    if remove_background:
+                        try:
+                            from Imagen_MCP.services.background_remover import (
+                                remove_background_from_b64,
+                            )
+
+                            image_b64, method_used = remove_background_from_b64(
+                                b64_input=image.b64_json,
+                                model=background_model,
+                            )
+                            bg_removed = True
+                            # Report actual method used (floodfill or model name)
+                            bg_model_used = method_used
+                        except Exception as bg_error:
+                            # Log but don't fail - return original image with warning
+                            import logging
+
+                            logging.getLogger(__name__).warning(
+                                f"Background removal failed, returning original image: {bg_error}"
+                            )
+
+                    file_path, file_size = save_image_to_file(image_b64, output_path)
                     return GenerateImageOutput(
                         success=True,
                         file_path=file_path,
                         file_size_bytes=file_size,
                         model_used=model,
                         revised_prompt=image.revised_prompt,
+                        background_removed=bg_removed,
+                        background_model_used=bg_model_used,
                     )
                 except Exception as e:
                     return GenerateImageOutput(

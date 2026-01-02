@@ -26,6 +26,10 @@ fastmcp = "^2.3.0"
 httpx = "^0.28.0"
 pydantic = "^2.10.0"
 pydantic-settings = "^2.7.0"
+click = "^8.1.0"
+# Background removal dependencies
+rembg = {version = "^2.0.69", extras = ["cpu"]}
+pillow = "^11.0.0"
 
 [tool.poetry.group.dev.dependencies]
 pre-commit = "^4.0.1"

@@ -40,3 +40,28 @@ DEFAULT_BATCH_COUNT = 4
 DEFAULT_GENERATION_TIMEOUT = 120.0  # seconds
 MIN_TIMEOUT = 1.0
 MAX_TIMEOUT = 300.0
+
+# Background removal configuration
+DEFAULT_BACKGROUND_MODEL = "u2net"  # Best quality for illustrations based on testing
+SUPPORTED_BACKGROUND_MODELS = [
+    "u2net",  # General purpose (176MB)
+    "u2netp",  # Lightweight (4MB)
+    "silueta",  # General, smaller (43MB)
+    "isnet-general-use",  # General, newer (176MB)
+    "isnet-anime",  # Anime/illustrations (176MB)
+    "birefnet-general",  # Best quality (400MB)
+    "birefnet-general-lite",  # Balanced (100MB)
+    "sam",  # Segment Anything Model (400MB)
+]
+
+# Type alias for background model
+BackgroundModel = Literal[
+    "u2net",
+    "u2netp",
+    "silueta",
+    "isnet-general-use",
+    "isnet-anime",
+    "birefnet-general",
+    "birefnet-general-lite",
+    "sam",
+]

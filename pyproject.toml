@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "Imagen_MCP"
-version = "0.2.0"
+version = "0.3.1"
 description = "Adam's image generation MCP Server"
 readme = "README.md"
 requires-python = ">= 3.12"

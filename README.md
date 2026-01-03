@@ -9,11 +9,6 @@ A Model Context Protocol (MCP) server for image generation using Google's Imagen
   - First image is returned immediately
   - Remaining images are generated in the background
   - Query for additional images as they become available
-- **Background Removal**: Remove backgrounds from images using AI-powered segmentation
-  - Integrated into image generation (optional `remove_background` parameter)
-  - Standalone tool for processing existing images
-  - Multiple model options optimized for different image types
-  - Outputs PNG with full alpha transparency
 - **Model Catalog**: Access comprehensive information about all available models
 
 ## Supported Models
@@ -293,8 +288,6 @@ Generate a single image from a text prompt. The image is saved to a file (tempor
 - `size` (optional): Image size (default: "1024x1024")
 - `quality` (optional): Image quality - "standard" or "hd" (default: "standard")
 - `style` (optional): Image style - "vivid" or "natural" (default: "vivid")
-- `remove_background` (optional): Remove background from generated image (default: false)
-- `background_model` (optional): Model for background removal (default: "isnet-anime")
 
 **Returns:**
 - `success`: Whether the image was generated successfully
@@ -302,8 +295,6 @@ Generate a single image from a text prompt. The image is saved to a file (tempor
 - `file_size_bytes`: Size of the saved image file in bytes
 - `model_used`: The model that was used for generation
 - `revised_prompt`: The revised prompt (if the model modified it)
-- `background_removed`: Whether background was removed (if requested)
-- `background_model_used`: The background removal model used (if applicable)
 - `error`: Error message if generation failed
 
 **Example:**
@@ -318,18 +309,6 @@ result = await generate_image(
 if result.success:
     print(f"Image saved to: {result.file_path}")
     print(f"File size: {result.file_size_bytes} bytes")
-```
-
-**Example with background removal:**
-```python
-result = await generate_image(
-    prompt="A wooden sailing boat, top-down view",
-    model="imagen-4",
-    remove_background=True,
-    background_model="isnet-anime"
-)
-if result.success and result.background_removed:
-    print(f"Image with transparent background: {result.file_path}")
 ```
 
 ### `start_image_batch`
@@ -404,71 +383,6 @@ Get the current status of a batch generation session.
 - `total_count`: Total number of requested images
 - `errors`: List of any errors encountered
 
-### `remove_background`
-
-Remove the background from an existing image, replacing it with transparency.
-
-**Parameters:**
-- `image_path` (optional): Path to the image file to process
-- `image_b64` (optional): Base64-encoded image data (alternative to image_path)
-- `model` (optional): Background removal model (default: "isnet-anime")
-- `output_path` (optional): Path for the output PNG file (auto-generated if not specified)
-
-**Note:** Either `image_path` or `image_b64` must be provided, but not both.
-
-**Available Models:**
-| Model | Best For |
-|-------|----------|
-| `isnet-anime` | Illustrations, cartoons, anime-style images (default) |
-| `isnet-general-use` | General purpose, good balance |
-| `u2net` | High quality, slower |
-| `u2netp` | Faster, lower quality |
-| `silueta` | Human silhouettes |
-| `birefnet-general` | High accuracy general purpose |
-| `birefnet-general-lite` | Faster birefnet variant |
-| `sam` | Segment Anything Model integration |
-
-**Returns:**
-- `success`: Whether background removal succeeded
-- `output_path`: Path to the output PNG file with transparency
-- `output_size_bytes`: Size of the output file in bytes
-- `model_used`: The model that was used
-- `error`: Error message if removal failed
-
-**Example:**
-```python
-result = await remove_background(
-    image_path="/path/to/boat.png",
-    model="isnet-anime"
-)
-if result.success:
-    print(f"Transparent image saved to: {result.output_path}")
-```
-
-### `list_background_removal_models`
-
-List all available background removal models with their descriptions.
-
-**Parameters:** None
-
-**Returns:**
-- `models`: List of available model names
-- `default_model`: The default model used when not specified
-- `descriptions`: Brief description of each model's strengths
-
-**Example Response:**
-```json
-{
-  "models": ["u2net", "u2netp", "silueta", "isnet-general-use", "isnet-anime", "birefnet-general", "birefnet-general-lite", "sam"],
-  "default_model": "isnet-anime",
-  "descriptions": {
-    "isnet-anime": "Optimized for illustrations and anime-style images",
-    "isnet-general-use": "General purpose, good balance of speed and quality",
-    ...
-  }
-}
-```
-
 ## Resources
 
 ### `models://image-generation`
@@ -505,15 +419,13 @@ Imagen_MCP/
 ├── exceptions.py            # Custom exceptions
 ├── tools/
 │   ├── generate_image.py    # Simple image generation tool
-│   ├── batch_generate.py    # Batch generation tools
-│   └── remove_background.py # Background removal tool
+│   └── batch_generate.py    # Batch generation tools
 ├── resources/
 │   └── models.py            # Model catalog resource
 ├── services/
 │   ├── nexos_client.py      # Nexos.ai API client
 │   ├── session_manager.py   # Background generation session manager
-│   ├── model_registry.py    # Model information registry
-│   └── background_remover.py # Background removal service (rembg)
+│   └── model_registry.py    # Model information registry
 └── models/
     ├── image.py             # Image data models
     ├── generation.py        # Generation request/response models
